@@ -236,6 +236,15 @@ export class ASTAnalyzer implements IAnalyzer {
         return LANGUAGE_PROFILES[languageId] !== undefined;
     }
 
+    /** 全部登记语言的 wasm 文件名集合（去重）。
+     * 与 supports() 的区别：supports() 只查表（!== undefined），不检查文件是否真在
+     * dist/wasm/。表登记了、清单漏了、下载失败三种情况下它都返回 true，运行期才炸。
+     * 本方法让测试能把「表」与「实际打包的二进制」对账。
+     */
+    public static wasmFiles(): string[] {
+        return [...new Set(Object.values(LANGUAGE_PROFILES).map((p) => p.wasmFile))].sort();
+    }
+
     /**
      * 快速文本级注释检测（同步，无 AST 开销）
      * 返回: true = 确定在注释中, false = 确定不在, null = 不确定需 AST

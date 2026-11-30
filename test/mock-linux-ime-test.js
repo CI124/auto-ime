@@ -57,7 +57,7 @@ function resetMock() {
 // ============================================================
 // 命令路由
 // ============================================================
-function handleBashScript(script) {
+function handleBashScript(script) {   // 未识别脚本返回 ''＝静默成功：新增命令必须在此显式分支，否则行为测试抓不到
     mockState.bashScripts.push(script);
 
     if (/command -v fcitx5-remote/.test(script)) {

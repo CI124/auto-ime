@@ -352,17 +352,44 @@ async function main() {
         assert.ok(true);
     });
 
-    // ---- 8: 已移除的文本断言 ----
-    // 此处原有两组针对 dist/extension.js 的文本断言，已删除：
-    //   1. bundleSrc.includes('ASTAnalyzer' / 'isCursorInCommentFast' / 'isCursorInCommentOrString')
-    //   2. 13 个 tree-sitter-*.wasm 文件名出现在 bundle 里
-    // 删除理由：它们断言的是内部标识符与字符串字面量，重命名即红，行为不变也红。
-    // 等价行为覆盖已存在，且更强：
-    //   - 前几节的用例直接驱动真实 ASTAnalyzer，调用 isCursorInCommentFast /
-    //     isCursorInCommentOrString，逐语言验证注释 / 字符串 / 代码三态语义；
-    //   - supports() 用例遍历 15 个语言 ID 断言 supports === true，
-    //     等价于“这些语言都登记了 wasm 映射”，且不依赖文件名写法。
-    // 本文件不再读取 dist/extension.js，因此也不再需要 bundle 构建兜底。
+    // ---- 8: wasm 清单与 LANGUAGE_PROFILES 一致性 ----
+    // 原先这里是对 dist/extension.js 的两组文本断言：
+    //   bundleSrc.includes('ASTAnalyzer' / 'isCursorInCommentFast' / ...)
+    //   13 个 tree-sitter-*.wasm 文件名出现在 bundle 里
+    // 第一组断言内部标识符，重命名即红，已由前几节真实调用覆盖，删除无损。
+    // 第二组**不能**简单删掉 —— 它是唯一能发现“表登记了但二进制没打进 dist”的检查。
+    // 澄清一个易错点：supports() 只做 LANGUAGE_PROFILES[id] !== undefined，
+    // 不检查 wasm 文件是否存在，所以“supports() 全绿”推不出“wasm 齐了”。
+    // 下面用真实文件系统对账，替代那组文本断言，且比它更强（文本断言只在 bundle
+    // 字符串里找文件名，不验证 dist/wasm/ 真有这个文件）。
+    section('📦 8: wasm 清单与 LANGUAGE_PROFILES 一致性');
+
+    test('每个 profile 的 wasmFile 在 dist/wasm/ 中真实存在', () => {
+        const expected = ASTAnalyzer.wasmFiles();
+        assert.ok(expected.length > 0, 'LANGUAGE_PROFILES 不应为空');
+        const missing = expected.filter((f) => !fs.existsSync(path.join(DIST_DIR, 'wasm', f)));
+        assert.deepStrictEqual(
+            missing, [],
+            `以下 wasm 已登记但未打包进 dist/wasm/：${missing.join(', ')}。` +
+            '常见原因：scripts/download-wasm.js 下载失败或清单漏项（见 docs/adr/0002）。'
+        );
+    });
+
+    test('dist/wasm/ 中不存在无人引用的 .wasm（防清单膨胀）', () => {
+        const referenced = new Set(ASTAnalyzer.wasmFiles());
+        const onDisk = fs.readdirSync(path.join(DIST_DIR, 'wasm'))
+            .filter((f) => f.endsWith('.wasm'));
+        const orphan = onDisk.filter((f) => !referenced.has(f));
+        assert.deepStrictEqual(
+            orphan, [],
+            `以下 wasm 在 dist/wasm/ 中但没有任何 profile 引用（废弃语言未清理？）：${orphan.join(', ')}`
+        );
+    });
+
+    test('dist/wasm/ 恰好覆盖 13 个语法文件', () => {
+        const onDisk = fs.readdirSync(path.join(DIST_DIR, 'wasm')).filter((f) => f.endsWith('.wasm'));
+        assert.strictEqual(onDisk.length, 13, `应为 13 个 wasm，实际 ${onDisk.length}：${onDisk.sort().join(', ')}`);
+    });
 
     // ============================================================
     // 串行执行队列
