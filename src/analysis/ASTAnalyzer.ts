@@ -245,42 +245,16 @@ export class ASTAnalyzer implements IAnalyzer {
         return [...new Set(Object.values(LANGUAGE_PROFILES).map((p) => p.wasmFile))].sort();
     }
 
-    /**
-     * 快速文本级注释检测（同步，无 AST 开销）
-     * 返回: true = 确定在注释中, false = 确定不在, null = 不确定需 AST
-     */
+    /** 快速文本级注释检测（同步，无 AST 开销）: true=在注释, false=不在, null=需 AST */
     public isCursorInCommentFast(document: vscode.TextDocument, position: vscode.Position, languageId: string): boolean | null {
         const lineText = document.lineAt(position.line).text;
-        const col = position.character;
-        const textBeforeCursor = lineText.substring(0, col);
-
-        // 行注释快速检测
+        const textBeforeCursor = lineText.substring(0, position.character);
         const profile = LANGUAGE_PROFILES[languageId];
-        if (profile) {
-            for (const pattern of profile.lineComments) {
-                const idx = textBeforeCursor.indexOf(pattern);
-                if (idx >= 0) {
-                    // 检查注释标记前是否有未闭合的引号（简单启发式）
-                    const before = textBeforeCursor.substring(0, idx);
-                    if (!hasUnclosedQuote(before)) {
-                        return true;
-                    }
-                }
-            }
 
-            // 块注释快速检测：光标是否在 open 和 close 之间（语言无块注释则跳过）
-            if (profile.blockComments) {
-                const [open, close] = profile.blockComments;
-                const fullText = this.getDocumentText(document);
-                const offset = document.offsetAt(position);
-                // 用带 fromIndex 的 lastIndexOf 直接在游标前区间搜索，避免再复制一份子串
-                const lastBlockOpen = fullText.lastIndexOf(open, Math.max(0, offset - 1));
-                const lastBlockClose = fullText.lastIndexOf(close, Math.max(0, offset - 1));
-                if (lastBlockOpen >= 0 && lastBlockOpen > lastBlockClose
-                    && !this.markerLineHasUnclosedQuote(fullText, lastBlockOpen)) {
-                    return true;
-                }
-            }
+        if (profile) {
+            // 顺序不可换：行注释在前（更便宜且命中即终局）
+            if (fastLineComment(profile, textBeforeCursor)) return true;
+            if (this.fastBlockComment(profile, document, position)) return true;
         }
 
         // 光标前只有空白，不在注释中
@@ -289,6 +263,19 @@ export class ASTAnalyzer implements IAnalyzer {
         }
 
         return null; // 不确定，需要 AST 分析
+    }
+
+    /** 块注释快速检测：光标是否落在 open/close 之间。语言无块注释则直接 false */
+    private fastBlockComment(profile: LanguageProfile, document: vscode.TextDocument, position: vscode.Position): boolean {
+        if (!profile.blockComments) return false;
+        const [open, close] = profile.blockComments;
+        const fullText = this.getDocumentText(document);
+        const offset = document.offsetAt(position);
+        // 用带 fromIndex 的 lastIndexOf 直接在游标前区间搜索，避免再复制一份子串
+        const lastBlockOpen = fullText.lastIndexOf(open, Math.max(0, offset - 1));
+        const lastBlockClose = fullText.lastIndexOf(close, Math.max(0, offset - 1));
+        return lastBlockOpen >= 0 && lastBlockOpen > lastBlockClose
+            && !this.markerLineHasUnclosedQuote(fullText, lastBlockOpen);
     }
 
     /**
@@ -359,6 +346,19 @@ export class ASTAnalyzer implements IAnalyzer {
 function hasUnclosedQuote(textBeforeMarker: string): boolean {
     const count = (re: RegExp) => (textBeforeMarker.match(re) || []).length;
     return count(/"/g) % 2 !== 0 || count(/'/g) % 2 !== 0 || count(/`/g) % 2 !== 0;
+}
+
+/** 行注释检测：标记前无未闭合引号才算（`"// not a comment"` 不该判成注释） */
+function fastLineComment(profile: LanguageProfile, textBeforeCursor: string): boolean {
+    for (const pattern of profile.lineComments) {
+        const idx = textBeforeCursor.indexOf(pattern);
+        if (idx < 0) continue;
+        // 检查注释标记前是否有未闭合的引号（简单启发式）
+        if (!hasUnclosedQuote(textBeforeCursor.substring(0, idx))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /** 在 Query 匹配结果中找出包含 (row, column) 的第一个捕获；无则视为代码 */

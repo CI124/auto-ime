@@ -23,6 +23,15 @@ function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
+/** 通过四道守卫后的单轮分析上下文（doAnalyze 拆分用，避免各步骤重复传参） */
+interface AnalysisContext {
+    document: vscode.TextDocument;
+    position: vscode.Position;
+    lang: string;
+    cursor: string;
+    vimMode: string;
+}
+
 export class IMEController {
     private adapter: IPlatformAdapter;
     private analyzer: IAnalyzer;
@@ -133,17 +142,32 @@ export class IMEController {
 
     /** 真正的分析 + 切换（被 analyzeAndSwitch 防抖后调用） */
     private async doAnalyze(editor: vscode.TextEditor): Promise<void> {
+        const ctx = this.analyzeContext(editor);
+        if (!ctx) return;
+
+        if (this.applyFastPath(ctx)) return;
+
+        // Full AST analysis
+        const astResult = await this.analyzer.isCursorInCommentOrString(ctx.document, ctx.position);
+        this.applyAstDecision(ctx, astResult);
+    }
+
+    /**
+     * 四道守卫 + 上下文提取，返回 null 表示本轮不得继续。
+     * 守卫顺序必须与拆分前逐字一致：scheme → 行号越界 → supports → manualOverride。
+     */
+    private analyzeContext(editor: vscode.TextEditor): AnalysisContext | null {
         const document = editor.document;
 
         // Skip non-code documents (output panels, diff views, etc.)
         const scheme = document.uri.scheme;
         if (scheme !== 'file' && scheme !== 'untitled') {
-            return;
+            return null;
         }
 
         const position = editor.selections[0].active;
         // Guard against stale positions after document changes
-        if (position.line >= document.lineCount) return;
+        if (position.line >= document.lineCount) return null;
         const cursor = `L${position.line + 1}:${position.character}`;
         const lang = document.languageId;
 
@@ -152,31 +176,34 @@ export class IMEController {
         // 以前 markdown/plaintext 会因此被当成代码抢切回英文，用户连笔记都写不了。
         if (!this.analyzer.supports(lang)) {
             this.logger.debug(`[${cursor}] ${lang} → 无判定能力，不干预`);
-            return;
+            return null;
         }
 
         const vimMode = this.isVimMode() ? (this.isInInsertMode(editor) ? 'I' : 'N') : '-';
 
         // 手动覆盖：游标换行后恢复自动分析，同行则保持用户的选择不动
         if (!this.passManualOverride(position, lang, vimMode, cursor)) {
-            return;
+            return null;
         }
 
         this.stateTracker.updatePosition(position.line);
+        return { document, position, lang, cursor, vimMode };
+    }
 
-        // Fast path: text-based comment detection (synchronous, no AST cost)
-        const fastResult = this.analyzer.isCursorInCommentFast(document, position, lang);
-        if (fastResult === true) {
-            if (this.currentMode !== 'zh') {
-                this.logger.info(`[${cursor}] ${lang} vim=${vimMode} → comment (fast) → switch to ZH`);
-                this.switchTo('zh');
-            }
-            return;
+    /** Fast path：文本级注释检测（同步，无 AST 开销）。返回 true 表示本轮已处置，不得再走 AST */
+    private applyFastPath(ctx: AnalysisContext): boolean {
+        const fastResult = this.analyzer.isCursorInCommentFast(ctx.document, ctx.position, ctx.lang);
+        if (fastResult !== true) return false;
+
+        if (this.currentMode !== 'zh') {
+            this.logger.info(`[${ctx.cursor}] ${ctx.lang} vim=${ctx.vimMode} → comment (fast) → switch to ZH`);
+            this.switchTo('zh');
         }
+        return true;
+    }
 
-        // Full AST analysis
-        const astResult = await this.analyzer.isCursorInCommentOrString(document, position);
-
+    /** AST 结论落地：方案 A —— 只在注释切中文，字符串不动，代码切英文 */
+    private applyAstDecision(ctx: AnalysisContext, astResult: { match: boolean, type: string | null }): void {
         if (astResult.match) {
             // 方案 A: only switch in comments, not strings
             if (astResult.type === 'string') {
@@ -184,13 +211,13 @@ export class IMEController {
             }
             // Comment → switch to Chinese
             if (this.currentMode !== 'zh') {
-                this.logger.info(`[${cursor}] ${lang} vim=${vimMode} → comment → switch to ZH`);
+                this.logger.info(`[${ctx.cursor}] ${ctx.lang} vim=${ctx.vimMode} → comment → switch to ZH`);
                 this.switchTo('zh');
             }
         } else {
             // Code → switch to English
             if (this.currentMode !== 'en') {
-                this.logger.info(`[${cursor}] ${lang} vim=${vimMode} → code → switch to EN`);
+                this.logger.info(`[${ctx.cursor}] ${ctx.lang} vim=${ctx.vimMode} → code → switch to EN`);
                 this.switchTo('en');
             }
         }

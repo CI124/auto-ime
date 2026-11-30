@@ -240,6 +240,20 @@ async function run() {
         assert.strictEqual(analyzer.stats.fastCalled, 0);
     });
 
+    test('光标行号越界（stale position）→ 直接 return，不调用 analyzer', async () => {
+        // controller.ts 的 `position.line >= document.lineCount` 守卫：
+        // 文档刚被编辑变短时，selections 可能还指向已消失的行，此时必须直接放弃本轮。
+        const { adapter, analyzer, controller } = build({ ast: { match: true, type: 'comment' } });
+        const editor = makeEditor('typescript', 99, 10); // line 99 ≥ lineCount 10
+        await controller.analyzeAndSwitch(editor);
+        await sleep(50);
+
+        assert.strictEqual(analyzer.stats.fastCalled, 0, '越界时不应进入 fast 判定');
+        assert.strictEqual(analyzer.stats.astCalled, 0, '越界时不应触发 AST 分析');
+        assert.strictEqual(adapter.calls.zh, 0, '越界时不应切换');
+        assert.strictEqual(adapter.calls.en, 0, '越界时不应切换');
+    });
+
     test('switchTo 消费 success：失败记 FAILED（DD2）', async () => {
         const { adapter, logger, controller } = build({ ast: { match: true, type: 'comment' } });
         adapter.calls.zhResult = { success: false, method: 'toggle' };
