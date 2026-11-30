@@ -1,7 +1,10 @@
 # Auto IME
 
-[![VS Code Extension](https://img.shields.io/badge/VS%20Code-Extension-blue.svg)](https://marketplace.visualstudio.com/items?itemName=auto-ime)
+[![CI](https://github.com/CI124/auto-ime/actions/workflows/ci.yml/badge.svg)](https://github.com/CI124/auto-ime/actions/workflows/ci.yml)
+[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/CI124.auto-ime.svg?label=Marketplace&logo=visualstudiocode)](https://marketplace.visualstudio.com/items?itemName=CI124.auto-ime)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/CI124.auto-ime.svg)](https://marketplace.visualstudio.com/items?itemName=CI124.auto-ime)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.80.0-blue.svg)](https://code.visualstudio.com/)
 
 > [English](README_EN.md) | **中文**
 
