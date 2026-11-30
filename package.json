@@ -29,6 +29,11 @@
       {
         "command": "auto-ime.toggleIME",
         "title": "Toggle IME (Chinese/English)"
+      },
+      {
+        "command": "auto-ime.recalibrateIme",
+        "title": "Recalibrate IME Tracking (Single Keyboard)",
+        "category": "Auto IME"
       }
     ],
     "keybindings": [

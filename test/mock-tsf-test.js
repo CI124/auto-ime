@@ -475,6 +475,112 @@ test('syncState 不抛异常（无跨进程读取，状态保持跟踪）', () =
     adapter.dispose();
 });
 
+// ---- 测试 5b: 重校准（漂移自愈的显式出口）----
+// 背景：单键盘靠注入热键翻转，无法跨进程读真实状态。用户手动切换或热键被前台应用吞掉时，
+// 内部 targetMode 会与系统实际状态失配；apply() 的 skip 优化会把错误固化，导致扩展永久失能
+// 且不自报。recalibrate() 提供确定性出口：把跟踪置为「未知」，下一次 apply 必定真注入。
+// 注意这**不是**自动检测——TSF 宿主下无法自动判定漂移，只能由人触发。
+section('📦 测试 5b: 重校准（漂移的显式出口）');
+
+test('a) 正常切换不触发重校准：driftCorrections 保持 0', () => {
+    resetMock();
+    mockState.installedLayouts = [2052];
+    const adapter = new WindowsAdapter();
+    adapter.init(createLogger());
+
+    adapter.switchToChinese();
+    adapter.switchToEnglish();
+    adapter.switchToChinese();
+
+    assert.strictEqual(adapter.getDriftCorrections(), 0, '未调用 recalibrate 时不计入漂移纠正');
+    adapter.dispose();
+});
+
+test('b) 漂移后 recalibrate：下一次 apply 必须真注入', () => {
+    resetMock();
+    mockState.installedLayouts = [2052];
+    const adapter = new WindowsAdapter();
+    adapter.init(createLogger());
+
+    // 跟踪停在 zh —— 模拟"扩展认为是中文，用户实际已切英文"
+    adapter.switchToChinese();
+    const before = mockState.keybdCalls.length;
+
+    // 不重校准的话，再切中文会走 skip（正是失能场景）
+    const skipped = adapter.switchToChinese();
+    assert.strictEqual(skipped.method, 'skip', '前提：未重校准时重复切换走 skip');
+    assert.strictEqual(mockState.keybdCalls.length, before, '前提：skip 不注入');
+
+    adapter.recalibrate();
+    assert.strictEqual(adapter.isUncalibrated(), true, '重校准后应为未校准状态');
+
+    const after = adapter.switchToChinese();
+    assert.strictEqual(after.method, 'toggle', '重校准后必须真注入');
+    assert.ok(mockState.keybdCalls.length > before, '应产生新的按键注入');
+    assert.strictEqual(adapter.getDriftCorrections(), 1, '真实注入后才计入 1 次');
+    adapter.dispose();
+});
+
+test('c) recalibrate 后目标与实际一致时仍走 skip', () => {
+    resetMock();
+    mockState.installedLayouts = [2052];
+    const adapter = new WindowsAdapter();
+    adapter.init(createLogger());
+
+    adapter.switchToEnglish();
+    const before = mockState.keybdCalls.length;
+    adapter.recalibrate();
+
+    // 重校准只清掉"已知"，不改变请求；这里请求 en 而跟踪已清空，
+    // 因此会真注入一次（这是预期：重校准本身就意味着"我怀疑你错了"）
+    const r = adapter.switchToEnglish();
+    assert.strictEqual(r.method, 'toggle', '重校准后首次必定注入');
+
+    // 紧接着再请求同一模式，此时跟踪已恢复已知，必须回到 skip
+    const before2 = mockState.keybdCalls.length;
+    const r2 = adapter.switchToEnglish();
+    assert.strictEqual(r2.method, 'skip', '跟踪恢复后应回到 skip，不多余注入');
+    assert.strictEqual(mockState.keybdCalls.length, before2, 'skip 不应注入');
+    adapter.dispose();
+});
+
+test('d) 重校准只解除一次：连续两次 apply 只有第一次注入', () => {
+    resetMock();
+    mockState.installedLayouts = [2052];
+    const adapter = new WindowsAdapter();
+    adapter.init(createLogger());
+
+    adapter.switchToEnglish();
+    adapter.recalibrate();
+    const base = mockState.keybdCalls.length;
+
+    const first = adapter.switchToEnglish();
+    assert.strictEqual(first.method, 'toggle', '第一次应真注入');
+    const afterFirst = mockState.keybdCalls.length;
+    assert.ok(afterFirst > base, '第一次应产生注入');
+
+    const second = adapter.switchToEnglish();
+    assert.strictEqual(second.method, 'skip', '第二次应 skip');
+    assert.strictEqual(mockState.keybdCalls.length, afterFirst, '第二次不应再注入');
+    assert.strictEqual(adapter.getDriftCorrections(), 1, '只计一次漂移纠正');
+    adapter.dispose();
+});
+
+test('重校准不影响双键盘路径（无该能力时安全降级）', () => {
+    resetMock();
+    mockState.installedLayouts = [1033, 2052];
+    const adapter = new WindowsAdapter();
+    adapter.init(createLogger());
+
+    // 双键盘能跨进程读真值，没有漂移概念；调用不应抛异常也不应有计数
+    adapter.recalibrate();
+    assert.strictEqual(adapter.getDriftCorrections(), 0, '双键盘不应有漂移纠正计数');
+    assert.strictEqual(adapter.isUncalibrated(), false, '双键盘不走未校准路径');
+    const r = adapter.switchToChinese();
+    assert.strictEqual(r.method, 'layout', '双键盘仍走 layout，行为不变');
+    adapter.dispose();
+});
+
 // ---- 测试 6: 资源释放 ----
 section('📦 测试 6: dispose 幂等');
 

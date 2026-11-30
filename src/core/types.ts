@@ -35,6 +35,19 @@ export interface IPlatformAdapter {
     syncState?(): void;
 
     /**
+     * 显式重校准：丢弃内部跟踪的目标状态，让下一次切换必定真正下发命令。
+     * 只对无法跨进程读取真实状态、只能靠注入热键翻转的平台（Windows 单键盘）有意义；
+     * 能读到系统真值的适配器可省略本方法。
+     */
+    recalibrate?(): void;
+
+    /** 因重校准而真实下发命令的累计次数（可观测信号，省略视为 0） */
+    getDriftCorrections?(): number;
+
+    /** 内部跟踪是否处于「未知」状态（省略视为 false） */
+    isUncalibrated?(): boolean;
+
+    /**
      * Start observing external (manual) IME switches made outside the editor.
      * The adapter owns the detection mechanism; the returned value only says
      * *whether* external switches are observable at all, so upper layers do not

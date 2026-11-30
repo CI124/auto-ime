@@ -93,6 +93,28 @@ export class WindowsAdapter implements IPlatformAdapter {
     }
 
     /**
+     * 显式重校准（仅单键盘策略有意义）。
+     * 双键盘能跨进程读到 Language ID，queryMode 直接返回系统真值，不存在漂移，
+     * 因此这里对它保持无操作，行为完全不变。
+     */
+    recalibrate(): void {
+        const s = this.strategy as { recalibrate?: () => void } | null;
+        s?.recalibrate?.();
+    }
+
+    /** 重校准累计次数；非单键盘策略恒为 0 */
+    getDriftCorrections(): number {
+        const s = this.strategy as { getDriftCorrections?: () => number } | null;
+        return s?.getDriftCorrections?.() ?? 0;
+    }
+
+    /** 内部跟踪是否处于「未知」（单键盘专有）；其它策略恒为 false */
+    isUncalibrated(): boolean {
+        const s = this.strategy as { isUncalibrated?: () => boolean } | null;
+        return s?.isUncalibrated?.() ?? false;
+    }
+
+    /**
      * Observe external (manual) switches.
      *
      * - dual keyboard: the foreground thread's Language ID is readable, so an

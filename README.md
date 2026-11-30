@@ -100,6 +100,12 @@ code --install-extension auto-ime-0.8.1.vsix
 - **限制**：TSF-only 应用无法跨进程读取输入法真实状态，扩展只能内部跟踪目标状态；
   用鼠标/系统托盘手动切换会造成状态漂移，此时可用 `Ctrl+Shift+Space`（`auto-ime.toggleIME`）校正
 
+  单键盘模式下（只有中文布局，靠注入热键翻转），扩展无法跨进程读取真实中英状态，
+  跟踪值可能与系统实际状态失配。此时在命令面板执行 **Auto IME: Recalibrate IME Tracking
+  (Single Keyboard)**（`auto-ime.recalibrateIme`）可丢弃跟踪状态，让下一次切换重新下发命令。
+  状态栏 tooltip 会显示「已重校准 N 次」，便于判断是否发生过失配。
+  注意：这**不是**自动修复，只是给你一个确定的出口；无法读取的场合仍需手动重校准。
+
 ## 工作原理
 
 1. **能力判定**：只对已登记语法的语言出手；markdown / plaintext 等未登记语言**完全不干预**

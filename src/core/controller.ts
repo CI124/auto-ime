@@ -30,6 +30,8 @@ export class IMEController {
     private logger: LogSink;
     private currentMode: 'en' | 'zh' = 'en';
     private statusBarItem: vscode.StatusBarItem;
+    /** 最近一次渲染到状态栏主文本的模式，供 tooltip 复用（避免 tooltip 与主文本不一致） */
+    private lastRenderedMode: 'en' | 'zh' | null = null;
     // 事件级防抖：合并同一次操作触发的多次事件（见 analyzeAndSwitch）
     private analysisTimer: ReturnType<typeof setTimeout> | null = null;
     private pendingEditor: vscode.TextEditor | null = null;
@@ -60,15 +62,36 @@ export class IMEController {
      */
     updateStatusBar(mode: 'en' | 'zh'): void {
         this.currentMode = mode;
+        this.lastRenderedMode = mode;
         if (mode === 'zh') {
             this.statusBarItem.text = '$(keyboard) 中';
-            this.statusBarItem.tooltip = '当前: 中文输入法 (点击切换到英文)';
             this.statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
         } else {
             this.statusBarItem.text = '$(keyboard) EN';
-            this.statusBarItem.tooltip = '当前: 英文输入法 (点击切换到中文)';
             this.statusBarItem.backgroundColor = undefined;
         }
+        this.refreshStatusBarTooltip();
+    }
+
+    /**
+     * 只刷新 tooltip，不动主文本 —— 主文本是用户已经习惯的显示，不因诊断信息改变。
+     * 重校准痕迹必须可见，否则下次排查"扩展为什么没切换"时仍是瞎的。
+     */
+    private refreshStatusBarTooltip(): void {
+        const mode = this.lastRenderedMode ?? this.currentMode;
+        const base = mode === 'zh'
+            ? '当前: 中文输入法 (点击切换到英文)'
+            : '当前: 英文输入法 (点击切换到中文)';
+        const lines = [base];
+
+        const corrections = this.adapter.getDriftCorrections?.() ?? 0;
+        if (corrections > 0) {
+            lines.push(`已重校准 ${corrections} 次`);
+        }
+        if (this.adapter.isUncalibrated?.()) {
+            lines.push('跟踪状态: 未校准（下次切换将重新下发命令）');
+        }
+        this.statusBarItem.tooltip = lines.join('\n');
     }
 
     /**
@@ -201,6 +224,27 @@ export class IMEController {
         this.stateTracker.notifyAutoSwitch('en'); // Sync state tracker immediately
         this.logger.info(`[ESC] Forced switch to English (method: ${result.method})`);
         this.stateTracker.resetManualOverride();
+    }
+
+    /**
+     * 显式重校准 IME 跟踪状态（用户主动怀疑漂移时使用）。
+     *
+     * 与 toggleIME 语义不同：toggleIME 是"我要切换"，本方法是"我怀疑你错了"。
+     * 因此不复用同一个状态栏手势。
+     *
+     * 适用范围：仅 Windows 单键盘策略（靠注入热键翻转、无法跨进程读状态）。
+     * 其它平台/策略下为无操作，会提示用户。
+     */
+    recalibrateIME(): void {
+        if (typeof this.adapter.recalibrate !== 'function') {
+            this.logger.info('[Recalibrate] current adapter has no drift to correct, ignored');
+            vscode.window.showInformationMessage('当前输入法适配器不需要重校准（可跨进程读取真实状态）。');
+            return;
+        }
+        this.adapter.recalibrate();
+        this.refreshStatusBarTooltip();
+        this.logger.info('[Recalibrate] user triggered explicit recalibration');
+        vscode.window.showInformationMessage('已重校准输入法跟踪状态，下次切换将重新下发命令。');
     }
 
     /**

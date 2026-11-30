@@ -176,6 +176,11 @@ class ActivationSession {
         context.subscriptions.push(
             vscode.commands.registerCommand('auto-ime.toggleIME', () => controller.toggleIME())
         );
+        // 显式重校准：与 toggleIME 语义不同（"我怀疑你错了" vs "我要切换"），
+        // 因此刻意不绑热键，只在命令面板提供。
+        context.subscriptions.push(
+            vscode.commands.registerCommand('auto-ime.recalibrateIme', () => controller.recalibrateIME())
+        );
     }
 
     private initInitialMode(): void {

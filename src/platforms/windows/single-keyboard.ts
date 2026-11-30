@@ -38,6 +38,10 @@ export class SingleKeyboardStrategy {
     private logger: LogSink;
     private toggleKey: ToggleKey;
     private targetMode: 'zh' | 'en' | null = null;
+    /** 重校准已受理、等待下一次注入确认；只有真的注入过才计入 driftCorrections */
+    private pendingRecalibration = false;
+    /** 因重校准而真实注入的次数。0 表示从未发生，供状态栏与日志观测 */
+    private driftCorrections = 0;
 
     constructor(logger: LogSink, toggleKey: ToggleKey = 'shift') {
         this.logger = logger;
@@ -46,6 +50,32 @@ export class SingleKeyboardStrategy {
 
     queryMode(): 'zh' | 'en' {
         return this.targetMode ?? 'en';
+    }
+
+    /** 内部跟踪是否处于「未知」。null 与 'en' 在 queryMode 上不可区分，需单独观测 */
+    isUncalibrated(): boolean {
+        return this.targetMode === null;
+    }
+
+    /** 因重校准而真实注入的累计次数 */
+    getDriftCorrections(): number {
+        return this.driftCorrections;
+    }
+
+    /**
+     * 显式重校准：把内部跟踪置为「未知」，下一次 apply() 必定真注入。
+     * 只用于用户主动怀疑漂移时；不参与任何自动路径。
+     *
+     * 注意：这里不累加 driftCorrections。计数只在重校准后真的发生一次注入时才增加
+     * （见 apply），否则用户点一次命令就 +1，日志虚高、会被误判为漂移频繁。
+     */
+    recalibrate(): void {
+        const was = this.targetMode;
+        this.targetMode = null;
+        this.pendingRecalibration = true;
+        this.logger.info(
+            `[SingleKB] recalibrate: tracked "${was ?? 'unknown'}" → unknown (next apply will inject)`
+        );
     }
 
     switchToEnglish(): SwitchResult {
@@ -83,6 +113,16 @@ export class SingleKeyboardStrategy {
         // Optimistically track the requested state. The toggle is injected
         // synchronously; the IME flips it in the background.
         this.targetMode = mode;
+
+        // 只在“重校准后的第一次真实注入”计入漂移纠正，避免计数虚高。
+        if (this.pendingRecalibration) {
+            this.pendingRecalibration = false;
+            this.driftCorrections++;
+            this.logger.info(
+                `[SingleKB] drift corrected: injected ${this.toggleKey} to reach ${mode} (total ${this.driftCorrections})`
+            );
+        }
+
         this.logger.debug(`[SingleKB] toggled to ${mode} via ${this.toggleKey}`);
         return { success: true, method: 'toggle', elapsedMs: Date.now() - t0 };
     }
