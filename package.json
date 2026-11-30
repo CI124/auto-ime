@@ -4,6 +4,7 @@
   "description": "Auto switch input method based on code context using AST (Linux & Windows)",
   "publisher": "CI124",
   "version": "0.9.1",
+  "homepage": "https://marketplace.visualstudio.com/items?itemName=CI124.auto-ime",
   "repository": {
     "type": "git",
     "url": "https://github.com/CI124/auto-ime.git"
