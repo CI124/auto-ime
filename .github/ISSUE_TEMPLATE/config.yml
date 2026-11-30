@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题（请勿公开披露）
+    url: https://github.com/CI124/auto-ime/security/advisories/new
+    about: 漏洞请走私密报告通道，不要在公开 issue 中披露
+  - name: 使用与配置问题
+    url: https://github.com/CI124/auto-ime#配置
+    about: 先看 README 的配置说明，多数切换异常来自输入法引擎名写错
