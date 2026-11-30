@@ -113,8 +113,8 @@
     "test-env:reuse": "node scripts/launch-test-env.js --skip-build --reuse"
   },
   "dependencies": {
-    "koffi": "^3.0.2",
-    "web-tree-sitter": "^0.22.6"
+    "koffi": "^3.3.8",
+    "web-tree-sitter": "^0.27.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
