@@ -1,0 +1,35 @@
+name: 功能请求
+description: 希望支持新的语言、新的输入法框架或新的行为
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        当前已支持的语言见 README 的「支持的语言和注释类型」表格。
+        新增语言通常只需补充对应的 Tree-sitter 语法与注释规则，欢迎直接提 PR。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你遇到的问题
+      description: 描述场景，而不是直接给方案
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的方案
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: 若涉及新语言，请写明语言与其 Tree-sitter 语法包名
+      placeholder: "MATLAB / tree-sitter-matlab"
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 你考虑过的替代方案
+    validations:
+      required: false
