@@ -1,0 +1,25 @@
+# Dependabot：npm 依赖 + GitHub Actions 的自动升级
+# 注意：本仓库 .gitignore 为白名单模式（.github/** 已放行），新增文件别忘白名单断言。
+version: 2
+
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      dev-dependencies:
+        dependency-type: "development"
+      production-dependencies:
+        dependency-type: "production"
+
+  # 原生模块（koffi 等）与 Actions 属于供应链重点，单独成组便于审阅
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(ci)"
