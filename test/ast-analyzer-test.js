@@ -352,24 +352,17 @@ async function main() {
         assert.ok(true);
     });
 
-    // ---- 8: 正式构建产物文本断言（保留旧版有意义的名义守卫） ----
-    section('📦 8: dist/extension.js 名义守卫');
-    test('bundle 含 ASTAnalyzer 关键方法名', () => {
-        const bundleSrc = fs.readFileSync(path.join(DIST_DIR, 'extension.js'), 'utf-8');
-        assert.ok(bundleSrc.includes('ASTAnalyzer'));
-        assert.ok(bundleSrc.includes('isCursorInCommentFast'));
-        assert.ok(bundleSrc.includes('isCursorInCommentOrString'));
-    });
-    test('bundle 覆盖 13 种语言 WASM 映射', () => {
-        const bundleSrc = fs.readFileSync(path.join(DIST_DIR, 'extension.js'), 'utf-8');
-        const expected = [
-            'tree-sitter-typescript.wasm', 'tree-sitter-javascript.wasm', 'tree-sitter-python.wasm',
-            'tree-sitter-go.wasm', 'tree-sitter-rust.wasm', 'tree-sitter-c.wasm', 'tree-sitter-cpp.wasm',
-            'tree-sitter-html.wasm', 'tree-sitter-css.wasm', 'tree-sitter-lua.wasm', 'tree-sitter-java.wasm',
-            'tree-sitter-kotlin.wasm', 'tree-sitter-bash.wasm',
-        ];
-        for (const w of expected) assert.ok(bundleSrc.includes(w), `bundle 应含 ${w}`);
-    });
+    // ---- 8: 已移除的文本断言 ----
+    // 此处原有两组针对 dist/extension.js 的文本断言，已删除：
+    //   1. bundleSrc.includes('ASTAnalyzer' / 'isCursorInCommentFast' / 'isCursorInCommentOrString')
+    //   2. 13 个 tree-sitter-*.wasm 文件名出现在 bundle 里
+    // 删除理由：它们断言的是内部标识符与字符串字面量，重命名即红，行为不变也红。
+    // 等价行为覆盖已存在，且更强：
+    //   - 前几节的用例直接驱动真实 ASTAnalyzer，调用 isCursorInCommentFast /
+    //     isCursorInCommentOrString，逐语言验证注释 / 字符串 / 代码三态语义；
+    //   - supports() 用例遍历 15 个语言 ID 断言 supports === true，
+    //     等价于“这些语言都登记了 wasm 映射”，且不依赖文件名写法。
+    // 本文件不再读取 dist/extension.js，因此也不再需要 bundle 构建兜底。
 
     // ============================================================
     // 串行执行队列

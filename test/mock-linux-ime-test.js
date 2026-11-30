@@ -204,7 +204,9 @@ const bundleSrc = fs.readFileSync(path.join(__dirname, '..', 'dist', 'extension.
 
 const origCompile = Module.prototype._compile;
 Module.prototype._compile = function(content, filename) {
-    if (filename && filename.endsWith('extension.js') && content.includes('function createPlatformAdapter(')) {
+    // 不按函数名字面量匹配（那会锁死在某个标识符上，重命名即红）：改用导出块尾部标记。
+    // 名字真的不存在时，属性为 undefined 会被“测试 1”的 typeof === 'function' 断言报到。
+    if (filename && filename.endsWith('extension.js') && content.includes('module.exports = __toCommonJS(extension_exports);')) {
         const exportMarker = 'module.exports = __toCommonJS(extension_exports);';
         const idx = content.indexOf(exportMarker);
         if (idx !== -1) {
@@ -598,32 +600,30 @@ test('多次 createPlatformAdapter 返回独立实例', () => {
     assert.strictEqual(adapter2.queryMode(), 'zh');
     assert.strictEqual(adapter1.queryMode(), 'en', 'adapter1 状态不受 adapter2 影响');
 });
-
 // ──────────────────────────────────────────────────────────────
-console.log('\n📦 测试 9: Bundle 内容验证');
-// ──────────────────────────────────────────────────────────────
+console.log('\n📦 测试 9: 切换命令形式（行为）+ 已移除的旧实现不得复活');
 
-test('bundle 包含 LinuxAdapter', () => assert.ok(bundleSrc.includes('LinuxAdapter')));
-test('bundle 包含 Fcitx5Manager', () => assert.ok(bundleSrc.includes('Fcitx5Manager')));
-test('bundle 包含 IBusManager', () => assert.ok(bundleSrc.includes('IBusManager')));
-test('bundle 不包含 Fcitx4Manager', () => assert.ok(!bundleSrc.includes('Fcitx4Manager')));
-test('bundle 不包含 fcitx-remote', () => assert.ok(!bundleSrc.includes('fcitx-remote')));
-test('bundle 包含 readFcitx5Profile', () => assert.ok(bundleSrc.includes('readFcitx5Profile') || bundleSrc.includes('.config/fcitx5/profile')));
-test('bundle 包含 fcitx5-remote 调用', () => assert.ok(bundleSrc.includes('fcitx5-remote')));
-test('bundle 包含 ibus engine 调用', () => assert.ok(bundleSrc.includes('ibus engine')));
-test('bundle 包含 command -v 检测', () => assert.ok(bundleSrc.includes('command -v')));
-test('bundle 包含自适应轮询', () => assert.ok(bundleSrc.includes('adaptivePolling') || bundleSrc.includes('startAdaptivePolling')));
-test('bundle 包含 runBashAsync', () => assert.ok(bundleSrc.includes('runBashAsync')));
-test('bundle 包含 queryModeAsync', () => assert.ok(bundleSrc.includes('queryModeAsync')));
-test('bundle 包含 activeInterval 配置', () => assert.ok(bundleSrc.includes('activeInterval')));
-test('bundle 包含 idleInterval 配置', () => assert.ok(bundleSrc.includes('idleInterval')));
-test('bundle 包含 startListening 方法', () => assert.ok(bundleSrc.includes('startListening')));
-test('bundle 包含 handleExternalSwitch', () => assert.ok(bundleSrc.includes('handleExternalSwitch')));
-test('bundle 包含 createPlatformAdapter', () => assert.ok(bundleSrc.includes('createPlatformAdapter')));
-test('bundle 包含平台守卫', () => assert.ok(bundleSrc.includes('process.platform === "win32"') || bundleSrc.includes("process.platform === 'win32'")));
-test('bundle 包含 notifyAutoSwitch', () => assert.ok(bundleSrc.includes('notifyAutoSwitch')));
-test('bundle 包含 syncState', () => assert.ok(bundleSrc.includes('syncState')));
-test('bundle 包含 manualOverride', () => assert.ok(bundleSrc.includes('manualOverride')));
+// mock 的 handleBashScript 对未识别脚本默认返回空串（= 静默成功），单看 switchToEnglish
+// 返回 success 无法证明命令真的对，必须检查实际发出的脚本。
+test('Fcitx5 切换时真实发出 fcitx5-remote -s 脚本', () => {
+    resetMock();
+    mockState.ibusAvailable = false;
+    mockState.profileExists = true;
+    mockState.fcitx5Available = true;
+    mockState.fcitx5CurrentInput = 'pinyin';   // 初始中文，切英文才会真正下发命令
+    const adapter = createAdapter();
+    mockState.bashScripts = [];
+    assert.strictEqual(adapter.switchToEnglish().success, true, '切换英文应成功');
+    const scripts = mockState.bashScripts.join('\n');
+    assert.ok(/fcitx5-remote\s+-s\b/.test(scripts), `应发出 fcitx5-remote -s，实际：${scripts}`);
+});
+
+// 原先 21 条 includes 断言中，19 条断言内部标识符名，重命名即红，已删除；
+// 等价行为覆盖见本文件测试 1–8 与上方测试 9。下方两条反向断言无法行为化（被删实现无 API 可调）。
+test('已移除的实现不得复活（Fcitx4 / fcitx-remote）', () => {
+    assert.ok(!bundleSrc.includes('Fcitx4Manager'), '不应再包含 Fcitx4Manager');
+    assert.ok(!bundleSrc.includes('fcitx-remote'), '不应再包含 fcitx-remote 调用');
+});
 
 // ──────────────────────────────────────────────────────────────
 console.log('\n═══════════════════════════════════════');

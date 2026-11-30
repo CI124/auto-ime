@@ -238,25 +238,23 @@ if (!fs.existsSync(distPath)) {
 }
 const bundleSrc = fs.readFileSync(distPath, 'utf-8');
 
-section('📦 测试 1: 构建产物包含单键盘热键切换机制');
+section('📦 测试 1: 已移除的旧方案不得复活');
 
-test('bundle 包含 SingleKeyboardStrategy 与 sendImeToggle', () => {
-    assert.ok(bundleSrc.includes('SingleKeyboardStrategy'), '应包含 SingleKeyboardStrategy');
-    assert.ok(bundleSrc.includes('sendImeToggle'), '应包含 sendImeToggle');
-});
-
-test('bundle 通过 keybd_event 注入切换热键', () => {
-    assert.ok(bundleSrc.includes('keybd_event'), '应调用 keybd_event');
-    assert.ok(bundleSrc.includes('VK_SHIFT'), '应包含 Shift 键');
-    assert.ok(bundleSrc.includes('VK_CONTROL'), '应包含 Ctrl 键');
-});
-
-test('bundle 包含 auto-ime.windows.toggleKey 配置读取', () => {
-    assert.ok(bundleSrc.includes('toggleKey'), '应读取 toggleKey 配置');
-    assert.ok(bundleSrc.includes('ctrl-space'), '应支持 ctrl-space 取值');
-});
-
-test('bundle 不再包含已废弃的 TSF compartment 管道', () => {
+// 反向断言（保留）。三点说明：
+// 1. 为什么必须打真实的 dist/extension.js，而不是扫 src/：
+//    它们防的是“打包产物里混进死代码”。src 干净但 bundle 残留才是真事故。
+// 2. 为什么不能用行为断言替代：
+//    被删掉的方案没有任何可调用的 API，无法通过调用观察“它不存在”。
+//    它锁的是字符串字面量（类名 / PowerShell 片段 / GUID），不是函数名，
+//    所以重构改名不会误伤。
+// 3. 为什么上面要保留 esbuild 兜底构建：
+//    过期的 dist 会让反向断言产生假绿灯 —— 上一轮构建的产物里仍留着旧字样，
+//    断言就永远通过，删了源码也不知道。每轮自建最新 bundle，反向断言才有意义。
+test('已移除的旧方案不得复活（TSF compartment 直写 + PowerShell 管道）', () => {
+    // 背景：从扩展宿主进程写 GUID_COMPARTMENT_KEYBOARD_OPENCLOSE 不会改变前台应用的
+    // 中英状态（该状态是线程/应用级，宿主与渲染进程分离，实测无效）。整体移除后
+    // 改为向前台窗口注入 IME 切换热键，让 IME 自己翻转。
+    // 出处：src/platforms/windows/single-keyboard.ts 头部注释（HOW IT ACTUALLY WORKS）。
     assert.ok(!bundleSrc.includes('TSFPipe'), '不应再包含 TSFPipe 类');
     assert.ok(!bundleSrc.includes('[Console]::In.ReadLine'), '不应再保留 PowerShell 管道');
     assert.ok(!bundleSrc.includes('58273AAD'), '不应再包含 TSF compartment GUID');
