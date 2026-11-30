@@ -5,6 +5,38 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.9.2] - 2026-11-30
+
+### 新增
+
+- **单键盘显式重校准** `auto-ime.recalibrateIme`：单键盘模式下内部跟踪与系统实际
+  状态失配时，命令面板执行此命令丢弃跟踪值，下一次切换重新下发注入。状态栏 tooltip
+  显示「已重校准 N 次」。这是显式出口，不是自动修复（TSF 宿主无法跨进程读取状态）
+- **wasm 清单一致性对账**：`ASTAnalyzer.wasmFiles()` 静态方法 + 三条用例，双向核对
+  `LANGUAGE_PROFILES` 登记项与 `dist/wasm/` 实际文件，防止"登记了但没打包"
+
+### 变更
+
+- **测试从文本断言迁移到行为断言**：四个测试文件中针对 `dist/extension.js` 的
+  `includes(...)` 断言改为行为断言，不再锁死内部命名；保留 14 条 `!includes` 反向
+  断言（防已移除方案复活），并补充 `fcitx5-remote -s` 真实发出脚本的行为检查
+
+#### 验证
+
+- `npx tsc --noEmit` 0 错误；`npm run lint` OK（32 文件 / 737 函数）；`verify-repo` OK（64 文件）
+- `npm test` 七套全绿 130/130（ast 28、controller 16、poller 7、vim 7、koffi 15、tsf 20、linux 37）
+- 反向验证：全 src 一致重命名内部类后测试仍全绿（不再锁死命名）；
+  改坏 `fcitx5-remote -s` 与注释掉 `targetMode = null` 均精确变红
+
+#### 已知残留（本轮有意不做）
+
+- `supports()` 只查表不验证文件存在，该职责已由上述对账用例承接，方法本身未改
+- `src/` 三处软档提示（`isCursorInCommentFast` 嵌套 5、`doAnalyze` 63 行/14 分支、
+  `vim.register` 85 行）留待下轮
+- 单键盘漂移仅提供显式出口；非 TSF 前台应用的可读校准（IMM32 只读）未实现，
+  取决于是否真的在非 TSF 应用中使用本扩展
+- Linux 切换仍走同步 `execFileSync`；macOS 无适配器
+
 ## [0.9.1] - 2026-09-22
 
 ### 第三轮：建立工程门禁 + 5 项正确性/体验修复（基线 commit `1773e30` 之后）
