@@ -1,0 +1,75 @@
+name: Bug 报告
+description: 扩展没有按预期工作（切换错误、无响应、崩溃等）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！输入法相关问题**九成取决于环境**，请尽量填全信息。
+        提交前请先搜索是否已有同类 issue。
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本
+      description: "执行 `code --list-extensions --show-versions`，或查看扩展详情页"
+      placeholder: "0.9.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Linux (X11)
+        - Linux (Wayland)
+        - Windows 10
+        - Windows 11
+        - 其他（请在补充说明中写明）
+    validations:
+      required: true
+  - type: dropdown
+    id: ime
+    attributes:
+      label: 输入法框架
+      options:
+        - IBus
+        - Fcitx5
+        - Fcitx4
+        - Windows 微软拼音（单键盘模式）
+        - Windows 键盘布局切换（双键盘模式）
+        - 其他
+    validations:
+      required: true
+  - type: dropdown
+    id: vim
+    attributes:
+      label: 是否安装 VSCodeVim
+      options:
+        - "是"
+        - "否"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 xxx 文件
+        2. 光标移到注释中
+        3. 期望切换为中文，实际仍为英文
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为 vs 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: "输出面板 → 选择 Auto IME 频道，粘贴相关日志"
+      render: shell
+    validations:
+      required: false
